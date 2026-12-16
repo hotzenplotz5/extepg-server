@@ -77,3 +77,18 @@ empty and should be configured using the upstream UI.
 
 Database and configuration must survive service/package removal.
 Never automatically delete or recreate a PostgreSQL database.
+
+## Local package pair (EXTEPG.3)
+
+The helper `packaging/yavdr/build-local-pair.sh NEW_OUTPUT_DIRECTORY`
+builds the exact green server commit ad0a74463f0d4c3470def44339f829667d42c810 and
+plugin commit 737218a4f9850e0179c286b5d5a5bf0afa6a9d86. Run as the
+ordinary user on a separate amd64 build machine with Java 21, Git and
+working Docker access. It builds the native application using the
+same Gradle flags as CI, then builds both Debian packages in the
+network-isolated Resolute package container. The source checkout and
+host VDR configuration are untouched. Output includes both exact
+package names, SHA256SUMS and SOURCE-REVISIONS. It does not publish
+artifacts or install packages on any host. Transfer the output locally
+to the yaVDR only for the authorized installation. The tested CI
+revision is pinned independently of this documentation/helper commit.
