@@ -1,0 +1,38 @@
+name: Native server integration
+on:
+  push:
+    branches: ['work/extepg-0-yavdr-packaging']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build native Quarkus server
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew build -x test --no-daemon --stacktrace -Pvaadin.productionMode -Dvaadin.productionMode=true -Dquarkus.native.enabled=true -Dquarkus.package.jar.enabled=false -Dquarkus.native.container-build=true -Dquarkus.native.container-runtime=docker
+          shopt -s nullglob
+          binaries=(build/*-runner)
+          test "${#binaries[@]}" -eq 1
+          test -x "${binaries[0]}"
+          mkdir -p "$RUNNER_TEMP/extepg-native"
+          cp "${binaries[0]}" "$RUNNER_TEMP/extepg-native/extepg-server"
+      - name: Build disposable Resolute PostgreSQL test image
+        run: docker build -f packaging/yavdr/native-test.Dockerfile -t extepg-native-test packaging/yavdr
+      - name: Test actual native package with PostgreSQL 18
+        run: |
+          docker run --rm --network none \
+            -v "$GITHUB_WORKSPACE:/src:ro" \
+            -v "$RUNNER_TEMP/extepg-native:/native:ro" \
+            extepg-native-test bash /src/packaging/yavdr/test-native-package.sh /native/extepg-server
+      # No binary uploads, artifacts, tags, or releases.
