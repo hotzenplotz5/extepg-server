@@ -92,3 +92,13 @@ package names, SHA256SUMS and SOURCE-REVISIONS. It does not publish
 artifacts or install packages on any host. Transfer the output locally
 to the yaVDR only for the authorized installation. The tested CI
 revision is pinned independently of this documentation/helper commit.
+
+### CI installation candidates
+
+The native integration workflow retains the actual server and plugin .deb
+files from the successful compatibility run, with SHA256SUMS, source
+revision metadata and both project source archives. The artifact expires
+after three days. GitHub artifacts on this public fork may be accessible
+to other authenticated GitHub users. This is a test candidate, not a
+release, repository or PPA publication. A full third-party dependency
+license and reproducibility audit is still outstanding.

@@ -46,9 +46,32 @@ jobs:
       - name: Test coexistence with packaged epgsearch and tvscraper
         run: |
           docker build --build-arg COMPAT=1 -f packaging/yavdr/native-test.Dockerfile -t extepg-compat-test packaging/yavdr
+          mkdir -p "$RUNNER_TEMP/extepg-packages"
           docker run --rm --network none \
             -v "$GITHUB_WORKSPACE:/src:ro" \
             -v "$RUNNER_TEMP/extepg-native:/native:ro" \
+            -v "$RUNNER_TEMP/extepg-packages:/package-output" \
             -e EXTEPG_VDR_INTEGRATION=1 -e EXTEPG_COMPAT=1 \
             extepg-compat-test bash /src/packaging/yavdr/test-native-package.sh /native/extepg-server
-      # No binary uploads, artifacts, tags, or releases.
+      - name: Record corresponding project sources and package checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/extepg-packages"
+          server_sha="$(git rev-parse HEAD)"
+          plugin_sha="$(git -C plugin-ci rev-parse HEAD)"
+          test "$plugin_sha" = 737218a4f9850e0179c286b5d5a5bf0afa6a9d86
+          git archive --format=tar.gz --prefix=extepg-server/ -o "$out/extepg-server-source.tar.gz" "$server_sha"
+          git -C plugin-ci archive --format=tar.gz --prefix=vdr-plugin-extepg/ -o "$out/vdr-plugin-extepg-source.tar.gz" "$plugin_sha"
+          printf 'server_source=%s\nplugin_source=%s\nrun_id=%s\nrun_attempt=%s\n' "$server_sha" "$plugin_sha" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >"$out/SOURCE-REVISIONS"
+          cd "$out"
+          sha256sum ./*.deb ./*-source.tar.gz SOURCE-REVISIONS >SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Retain tested yaVDR package pair and project sources
+        uses: actions/upload-artifact@v4
+        with:
+          name: extepg-yavdr-resolute-amd64
+          path: ${{ runner.temp }}/extepg-packages/
+          if-no-files-found: error
+          retention-days: 3
+      # Expiring test artifact only; no release or PPA upload.

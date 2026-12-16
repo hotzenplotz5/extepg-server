@@ -82,4 +82,12 @@ stop_server
 dpkg -r extepg-server
 test -f /etc/extepg/extepg.properties
 runuser -u postgres -- psql -At -d extepg -c 'select current_database()' | grep -Fx extepg
+# Retain the actual tested packages only after all checks have passed.
+if [[ ${EXTEPG_COMPAT:-0} == 1 && -d /package-output ]]; then
+    shopt -s nullglob
+    plugin_debs=(/home/pkgbuild/vdr-plugin-extepg_*_amd64.deb)
+    test "${#plugin_debs[@]}" -eq 1
+    dpkg-deb -f "${plugin_debs[0]}" Depends | grep -F vdr-abi-2.8.4-0yavdr
+    install -m 0644 "$deb" "${plugin_debs[0]}" /package-output/
+fi
 echo "Native package, migrations, REST, restart and removal smoke tests passed."
