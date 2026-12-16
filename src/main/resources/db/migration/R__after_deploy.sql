@@ -98,7 +98,7 @@ BEGIN
 
     -- Staffel und Episode, falls vorhanden
     IF toinsert.season IS NOT NULL AND toinsert.episode IS NOT NULL THEN
-        result := result || 'Staffel: ' || toinsert.season || ' / Folge: ' || toinsert.episode || chr(10) || chr(10);
+        result := result || 'Staffel: ' || toinsert.season || chr(10) || 'Folge: ' || toinsert.episode || chr(10) || chr(10);
     END IF;
 
     IF coalesce(toinsert.description, '') <> '' THEN
