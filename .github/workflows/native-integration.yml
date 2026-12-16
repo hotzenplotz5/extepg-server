@@ -16,6 +16,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+      - name: Pull Canonical Ubuntu test base from ECR
+        run: docker pull public.ecr.aws/lts/ubuntu:26.04
       - name: Build native Quarkus server
         shell: bash
         run: |

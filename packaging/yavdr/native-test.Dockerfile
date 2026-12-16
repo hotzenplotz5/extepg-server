@@ -1,4 +1,4 @@
-FROM ubuntu:26.04
+FROM public.ecr.aws/lts/ubuntu:26.04
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
     adduser ca-certificates unzip dpkg-dev binutils python3 \

@@ -8,7 +8,7 @@ permissions:
 jobs:
   package:
     runs-on: ubuntu-latest
-    container: ubuntu:26.04
+    container: public.ecr.aws/lts/ubuntu:26.04
     timeout-minutes: 10
     env:
       DEBIAN_FRONTEND: noninteractive
