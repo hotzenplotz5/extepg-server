@@ -23,6 +23,7 @@ install -m 0755 "$binary" root/usr/bin/extepg-server
 install -m 0644 "$here/extepg-server.service" root/usr/lib/systemd/system/
 install -m 0640 "$here/extepg.properties" root/etc/extepg/
 install -m 0644 "$here/README.md" root/usr/share/doc/extepg-server/README.local
+install -m 0644 "$repo/COPYING" root/usr/share/doc/extepg-server/COPYING
 install -m 0644 "$repo"/configuration/*.sql.template root/usr/share/doc/extepg-server/examples/
 sha256sum "$binary" | cut -d' ' -f1 >root/usr/share/doc/extepg-server/native-sha256
 cat >debian/control <<'EOF'

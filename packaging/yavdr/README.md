@@ -1,11 +1,10 @@
 # EXTEPG.0 — local native package evaluation (Ubuntu resolute)
 
 This is an experimental packaging recipe, not a PPA-ready source package.
-No upstream source files are changed. Do not publish or redistribute a
-server binary until upstream's licensing terms have been clarified.
-The repository at a2c6bc7b7047d7f9153939793ac52e377ea3df3a has no explicit
-license file and GitHub reports no detected license. Obtain permission
-where needed before building or using a local copy.
+Upstream commit 0a5dc2d05e2322a2d3c21f58ccb4f01b09203182 adds COPYING
+(GNU GPL version 2) and the separate Staffel/Folge description lines.
+The local package includes the upstream COPYING. Dependency licenses and
+corresponding-source obligations still need review before redistribution.
 
 ## Build design
 
@@ -15,7 +14,7 @@ cannot fetch arbitrary Internet dependencies during a source build.
 A locally supplied native executable can be packaged by the helper in
 this directory for an authorized, isolated test only. Do not upload
 this binary package to Launchpad; a separately reviewed source-package
-strategy and redistribution permission are required.
+strategy and a complete dependency/source compliance review are required.
 
 Target: Ubuntu 26.04 (resolute), amd64, PostgreSQL 18 (upstream requires
 17+). Use a clean VM, not production. Supply the executable built from
@@ -33,7 +32,7 @@ and the VDR callback inaccessible to untrusted clients.
 Install dpkg-dev, binutils and python3 in the test build environment.
 From the repository root:
 
-    packaging/yavdr/build-local-deb /absolute/path/to/native-executable 0.1+git20261216.a2c6bc7-1~local1 /tmp/extepg-local
+    packaging/yavdr/build-local-deb /absolute/path/to/native-executable 0.1+git20261216.0a5dc2d-1~local1 /tmp/extepg-local
 
 The output path is printed. Review dpkg-deb --info and dpkg-deb --contents
 before installation in a disposable VM. Verify executable architecture
@@ -73,7 +72,7 @@ empty and should be configured using the upstream UI.
   on a disposable VDR instance before considering production.
 - Verify that VDR-Suite consumes enriched EPG unchanged before designing
   an optional REST adapter.
-- Public source packages: clarify license, audit transitive dependencies,
+- Public source packages: audit transitive dependencies and license compliance,
   establish an offline reproducible build and PPA signing/upload path.
 
 Database and configuration must survive service/package removal.

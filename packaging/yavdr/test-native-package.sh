@@ -7,12 +7,13 @@ if [[ $(ip_route_count=$(awk 'NR>1 && $2=="00000000"{n++} END{print n+0}' /proc/
     echo "Expected no default route; run with --network none" >&2
     exit 2
 fi
-version=0.1+git20261216.a2c6bc7-1~local1
+version=0.1+git20261216.0a5dc2d-1~local1
 useradd --create-home --shell /bin/bash pkgbuild
 runuser -u pkgbuild -- /src/packaging/yavdr/build-local-deb "$1" "$version" /home/pkgbuild/output
 deb="/home/pkgbuild/output/extepg-server_${version}_amd64.deb"
 dpkg-deb --info "$deb"
-dpkg-deb --contents "$deb"
+dpkg-deb --contents "$deb" | tee /tmp/extepg-package-contents
+grep -F "./usr/share/doc/extepg-server/COPYING" /tmp/extepg-package-contents
 dpkg -i "$deb"
 ! pgrep -x extepg-server
 test "$(stat -c '%a:%U:%G' /etc/extepg/extepg.properties)" = 640:root:extepg
