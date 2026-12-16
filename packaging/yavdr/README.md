@@ -81,7 +81,7 @@ Never automatically delete or recreate a PostgreSQL database.
 ## Local package pair (EXTEPG.3)
 
 The helper `packaging/yavdr/build-local-pair.sh NEW_OUTPUT_DIRECTORY`
-builds the exact green server commit ad0a74463f0d4c3470def44339f829667d42c810 and
+builds the selected committed server checkout and
 plugin commit 737218a4f9850e0179c286b5d5a5bf0afa6a9d86. Run as the
 ordinary user on a separate amd64 build machine with Java 21, Git and
 working Docker access. It builds the native application using the
@@ -90,8 +90,7 @@ network-isolated Resolute package container. The source checkout and
 host VDR configuration are untouched. Output includes both exact
 package names, SHA256SUMS and SOURCE-REVISIONS. It does not publish
 artifacts or install packages on any host. Transfer the output locally
-to the yaVDR only for the authorized installation. The tested CI
-revision is pinned independently of this documentation/helper commit.
+to the yaVDR only for the authorized installation. The server source revision is recorded in SOURCE-REVISIONS; use the CI-verified revision.
 
 ### CI installation candidates
 
@@ -102,3 +101,14 @@ after three days. GitHub artifacts on this public fork may be accessible
 to other authenticated GitHub users. This is a test candidate, not a
 release, repository or PPA publication. A full third-party dependency
 license and reproducibility audit is still outstanding.
+
+## CPU compatibility correction (local2)
+
+The local1 native build used GraalVM's default x86-64-v3 target and
+failed at startup on the maintainer's pre-AVX yaVDR. Build with
+`quarkus.native.march=compatibility` (portable baseline); CI checks the
+actual Graal compiler target in its build output, not merely the requested
+flag. Package version local2 supersedes local1; the plugin version and
+PostgreSQL schema are unchanged. Existing configuration and database must
+be retained on upgrade. CI tests still use hosted CPUs; physical pre-AVX
+hardware startup is separately unverified until the operator tests it.

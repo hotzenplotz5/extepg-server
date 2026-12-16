@@ -7,7 +7,7 @@ if [[ $(ip_route_count=$(awk 'NR>1 && $2=="00000000"{n++} END{print n+0}' /proc/
     echo "Expected no default route; run with --network none" >&2
     exit 2
 fi
-version=0.1+git20261216.0a5dc2d-1~local1
+version=0.1+git20261216.0a5dc2d-1~local2
 useradd --create-home --shell /bin/bash pkgbuild
 runuser -u pkgbuild -- /src/packaging/yavdr/build-local-deb "$1" "$version" /home/pkgbuild/output
 deb="/home/pkgbuild/output/extepg-server_${version}_amd64.deb"

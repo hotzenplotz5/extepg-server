@@ -22,7 +22,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew build -x test --no-daemon --stacktrace -Pvaadin.productionMode -Dvaadin.productionMode=true -Dquarkus.native.enabled=true -Dquarkus.package.jar.enabled=false -Dquarkus.native.container-build=true -Dquarkus.native.container-runtime=docker
+          ./gradlew build -x test --no-daemon --stacktrace -Pvaadin.productionMode -Dvaadin.productionMode=true -Dquarkus.native.enabled=true -Dquarkus.package.jar.enabled=false -Dquarkus.native.container-build=true -Dquarkus.native.container-runtime=docker -Dquarkus.native.march=compatibility 2>&1 | tee "$RUNNER_TEMP/extepg-native-build.log"
+          grep -E "target machine: (compatibility|x86-64(-v1)?)([[:space:]]|$)" "$RUNNER_TEMP/extepg-native-build.log"
           shopt -s nullglob
           binaries=(build/*-runner)
           test "${#binaries[@]}" -eq 1

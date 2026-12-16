@@ -1,10 +1,10 @@
 #!/bin/bash
-# Build the verified EXTEPG.2b pair on a separate local build machine.
+# Build the selected committed server revision and pinned plugin on a separate build machine.
 # Never install packages or start VDR/PostgreSQL on the build host.
 set -euo pipefail
-server_sha=ad0a74463f0d4c3470def44339f829667d42c810
+server_sha=$(git -C "$(dirname "$0")" rev-parse HEAD)
 plugin_sha=737218a4f9850e0179c286b5d5a5bf0afa6a9d86
-server_version=0.1+git20261216.0a5dc2d-1~local1
+server_version=0.1+git20261216.0a5dc2d-1~local2
 plugin_version=0.0.1+git20261216.5378d22-1~exp1
 [[ $# == 1 ]] || { echo "Usage: $0 NEW_OUTPUT_DIRECTORY" >&2; exit 2; }
 [[ $(uname -m) == x86_64 ]] || { echo "amd64 build machine required" >&2; exit 2; }
@@ -26,7 +26,8 @@ git -C "$tmp/plugin" checkout --quiet --detach "$plugin_sha"
     ./gradlew build -x test --no-daemon --stacktrace \
       -Pvaadin.productionMode -Dvaadin.productionMode=true \
       -Dquarkus.native.enabled=true -Dquarkus.package.jar.enabled=false \
-      -Dquarkus.native.container-build=true -Dquarkus.native.container-runtime=docker
+      -Dquarkus.native.container-build=true -Dquarkus.native.container-runtime=docker \
+      -Dquarkus.native.march=compatibility
     shopt -s nullglob
     binaries=(build/*-runner)
     test "${#binaries[@]}" -eq 1
