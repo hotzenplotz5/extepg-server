@@ -71,6 +71,9 @@ check_api() {
 }
 start_server
 check_api
+if [[ ${EXTEPG_VDR_INTEGRATION:-0} == 1 ]]; then
+    bash /src/packaging/yavdr/test-vdr-integration.sh
+fi
 stop_server
 start_server
 check_api

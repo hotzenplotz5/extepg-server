@@ -27,6 +27,13 @@ jobs:
           test -x "${binaries[0]}"
           mkdir -p "$RUNNER_TEMP/extepg-native"
           cp "${binaries[0]}" "$RUNNER_TEMP/extepg-native/extepg-server"
+      - name: Checkout verified plugin packaging revision
+        uses: actions/checkout@v4
+        with:
+          repository: hotzenplotz5/vdr-plugin-extepg
+          ref: 737218a4f9850e0179c286b5d5a5bf0afa6a9d86
+          path: plugin-ci
+          persist-credentials: false
       - name: Build disposable Resolute PostgreSQL test image
         run: docker build -f packaging/yavdr/native-test.Dockerfile -t extepg-native-test packaging/yavdr
       - name: Test actual native package with PostgreSQL 18
@@ -34,5 +41,6 @@ jobs:
           docker run --rm --network none \
             -v "$GITHUB_WORKSPACE:/src:ro" \
             -v "$RUNNER_TEMP/extepg-native:/native:ro" \
+            -e EXTEPG_VDR_INTEGRATION=1 \
             extepg-native-test bash /src/packaging/yavdr/test-native-package.sh /native/extepg-server
       # No binary uploads, artifacts, tags, or releases.
