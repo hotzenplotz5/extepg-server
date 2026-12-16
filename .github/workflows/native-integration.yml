@@ -43,4 +43,12 @@ jobs:
             -v "$RUNNER_TEMP/extepg-native:/native:ro" \
             -e EXTEPG_VDR_INTEGRATION=1 \
             extepg-native-test bash /src/packaging/yavdr/test-native-package.sh /native/extepg-server
+      - name: Test coexistence with packaged epgsearch and tvscraper
+        run: |
+          docker build --build-arg COMPAT=1 -f packaging/yavdr/native-test.Dockerfile -t extepg-compat-test packaging/yavdr
+          docker run --rm --network none \
+            -v "$GITHUB_WORKSPACE:/src:ro" \
+            -v "$RUNNER_TEMP/extepg-native:/native:ro" \
+            -e EXTEPG_VDR_INTEGRATION=1 -e EXTEPG_COMPAT=1 \
+            extepg-compat-test bash /src/packaging/yavdr/test-native-package.sh /native/extepg-server
       # No binary uploads, artifacts, tags, or releases.

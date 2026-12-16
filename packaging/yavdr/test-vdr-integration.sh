@@ -34,8 +34,19 @@ V $((now+60))
 e
 c
 EOF
-chown -R vdr:vdr "$dir"
 plugins=()
+if [[ ${EXTEPG_COMPAT:-0} == 1 ]]; then
+    dpkg-query -W vdr-plugin-epgsearch vdr-plugin-tvscraper
+    mkdir -p "$dir/config/plugins/epgsearch" "$dir/config/plugins/tvscraper" "$dir/cache/tvscraper"
+    touch "$dir/config/plugins/tvscraper/channelmap.conf"
+    cat >>"$dir/config/setup.conf" <<'EOF'
+tvscraper.writeEpisodeToEpg = 0
+tvscraper.enableAutoTimers = 0
+epgsearch.UseSearchTimers = 0
+EOF
+    plugins+=(-P epgsearch -P "tvscraper -d $dir/cache/tvscraper")
+fi
+chown -R vdr:vdr "$dir"
 if compgen -G '/usr/lib/vdr/plugins/libvdr-dummydevice.so.*' >/dev/null; then plugins+=(-P dummydevice); fi
 log="$dir/vdr.log"
 runuser -u vdr -- vdr --no-kbd -D- --port=6419 --config="$dir/config" --video="$dir/video" --cachedir="$dir/cache" --resdir="$dir/resource" --epgfile="$dir/cache/epg.data" --lib=/usr/lib/vdr/plugins "${plugins[@]}" -P 'extepg --serverUrl=http://127.0.0.1:8080 --localServerHost=127.0.0.1 --localServerPort=8090 --channel --epg' >"$log" 2>&1 &
@@ -59,5 +70,6 @@ done
 test "$(sql "select count(*) from extepg.vdrs where name='extepg-ci' and host='127.0.0.1' and port='8090'")" = 1
 test "$(sql "select count(*) from extepg.vdr_channels where vdr='extepg-ci' and channel_id='C-1-1051-10301'")" = 1
 python3 /src/packaging/yavdr/test-vdr-callback.py
+python3 /src/packaging/yavdr/test-xmltv-merge.py
 test "$(sql 'select count(*) from extepg.timers')" = 0
 echo "Real VDR registration, channel upload, callback and synthetic EPG checks passed (timer sync disabled)."

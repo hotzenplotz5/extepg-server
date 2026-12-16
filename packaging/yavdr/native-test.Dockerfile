@@ -10,3 +10,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && apt-get update && apt-get install -y --no-install-recommends vdr vdr-dev \
     && if apt-cache show vdr-plugin-dummydevice >/dev/null 2>&1; then apt-get install -y --no-install-recommends vdr-plugin-dummydevice; fi \
     && apt-cache policy vdr vdr-dev && rm -rf /var/lib/apt/lists/*
+ARG COMPAT=0
+RUN if [ "$COMPAT" = 1 ]; then \
+    apt-get update && apt-get install -y --no-install-recommends vdr-plugin-epgsearch vdr-plugin-tvscraper \
+    && dpkg-query -W vdr vdr-plugin-epgsearch vdr-plugin-tvscraper \
+    && rm -rf /var/lib/apt/lists/*; fi
