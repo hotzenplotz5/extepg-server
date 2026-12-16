@@ -1,0 +1,96 @@
+#!/bin/bash
+set -euo pipefail
+if [[ $# != 3 ]]; then
+    echo "Usage: $0 NATIVE_EXECUTABLE PACKAGE_VERSION OUTPUT_DIRECTORY" >&2
+    exit 2
+fi
+binary=$(realpath -- "$1")
+version=$2
+dpkg --validate-version "$version"
+[[ $(dpkg --print-architecture) == amd64 ]] || { echo "amd64 build host required" >&2; exit 2; }
+[[ -f "$binary" ]] || { echo "Missing native executable" >&2; exit 2; }
+export LC_ALL=C
+readelf -h "$binary" | grep -q 'Advanced Micro Devices X86-64' || { echo "Expected amd64 ELF" >&2; exit 2; }
+mkdir -p -- "$3"
+out=$(realpath -- "$3")
+here=$(cd -- "$(dirname -- "$0")" && pwd)
+repo=$(cd -- "$here/../.." && pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+cd "$tmp"
+mkdir -p debian root/DEBIAN root/usr/bin root/etc/extepg root/usr/lib/systemd/system root/usr/share/doc/extepg-server/examples
+install -m 0755 "$binary" root/usr/bin/extepg-server
+install -m 0644 "$here/extepg-server.service" root/usr/lib/systemd/system/
+install -m 0640 "$here/extepg.properties" root/etc/extepg/
+install -m 0644 "$here/README.md" root/usr/share/doc/extepg-server/README.local
+install -m 0644 "$repo"/configuration/*.sql.template root/usr/share/doc/extepg-server/examples/
+sha256sum "$binary" | cut -d' ' -f1 >root/usr/share/doc/extepg-server/native-sha256
+cat >debian/control <<'EOF'
+Source: extepg-server
+Section: video
+Priority: optional
+Maintainer: Local evaluation <root@localhost>
+
+Package: extepg-server
+Architecture: amd64
+Description: Local experimental external EPG server
+EOF
+deps=$(dpkg-shlibdeps -O -e root/usr/bin/extepg-server | sed -n 's/^shlibs:Depends=//p')
+cat >root/DEBIAN/control <<EOF
+Package: extepg-server
+Version: $version
+Architecture: amd64
+Section: video
+Priority: optional
+Maintainer: Local evaluation <root@localhost>
+Depends: adduser, ca-certificates, unzip${deps:+, $deps}
+Recommends: postgresql-18
+Description: Local experimental external EPG server
+ Native Quarkus application for isolated testing; not for redistribution.
+EOF
+printf '/etc/extepg/extepg.properties\n' >root/DEBIAN/conffiles
+cat >root/DEBIAN/postinst <<'EOF'
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+    if ! getent group extepg >/dev/null; then
+        addgroup --system extepg
+    fi
+    if ! getent passwd extepg >/dev/null; then
+        adduser --system --ingroup extepg --home /var/lib/extepg --no-create-home --shell /usr/sbin/nologin extepg
+    fi
+    chown root:extepg /etc/extepg /etc/extepg/extepg.properties
+    chmod 0750 /etc/extepg
+    chmod 0640 /etc/extepg/extepg.properties
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload
+    fi
+fi
+exit 0
+EOF
+cat >root/DEBIAN/prerm <<'EOF'
+#!/bin/sh
+set -e
+case "$1" in
+    remove|upgrade|deconfigure)
+        if [ -d /run/systemd/system ]; then
+            if systemctl is-active --quiet extepg-server.service; then
+                systemctl stop extepg-server.service
+            fi
+        fi
+        ;;
+esac
+exit 0
+EOF
+cat >root/DEBIAN/postrm <<'EOF'
+#!/bin/sh
+set -e
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+fi
+exit 0
+EOF
+chmod 0755 root/DEBIAN/postinst root/DEBIAN/prerm root/DEBIAN/postrm
+artifact="$out/extepg-server_${version}_amd64.deb"
+dpkg-deb --root-owner-group --build root "$artifact"
+printf '%s\n' "$artifact"
