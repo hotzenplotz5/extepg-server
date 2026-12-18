@@ -7,14 +7,19 @@ if [[ $(ip_route_count=$(awk 'NR>1 && $2=="00000000"{n++} END{print n+0}' /proc/
     echo "Expected no default route; run with --network none" >&2
     exit 2
 fi
-version=0.1+git20261216.0a5dc2d-1~local2
+version=0.1+git20261218.9aa0950-1~local1
 useradd --create-home --shell /bin/bash pkgbuild
 runuser -u pkgbuild -- /src/packaging/yavdr/build-local-deb "$1" "$version" /home/pkgbuild/output
 deb="/home/pkgbuild/output/extepg-server_${version}_amd64.deb"
 dpkg-deb --info "$deb"
 dpkg-deb --contents "$deb" | tee /tmp/extepg-package-contents
 grep -F "./usr/share/doc/extepg-server/COPYING" /tmp/extepg-package-contents
-dpkg -i "$deb"
+old_deb=/upgrade/extepg-server_0.1+git20261216.0a5dc2d-1~local2_amd64.deb
+if [[ -f "$old_deb" ]]; then
+    dpkg -i "$old_deb"
+else
+    dpkg -i "$deb"
+fi
 ! pgrep -x extepg-server
 test "$(stat -c '%a:%U:%G' /etc/extepg/extepg.properties)" = 640:root:extepg
 pg_ctlcluster 18 main start
@@ -70,14 +75,58 @@ check_api() {
     runuser -u postgres -- psql -At -d extepg -c "select pg_has_role('extepg','read_only','SET')" | grep -Fx t
     runuser -u postgres -- psql -At -d extepg -c "select count(*) from extepg.flyway_schema_history where success" | grep -E '^[1-9][0-9]*$'
 }
+schema_version() {
+    runuser -u postgres -- psql -At -v ON_ERROR_STOP=1 -d extepg -c \
+        "SELECT max(version::integer) FROM extepg.flyway_schema_history WHERE success AND version IS NOT NULL"
+}
+if [[ -f "$old_deb" ]]; then
+    start_server
+    test "$(schema_version)" = 6
+    runuser -u postgres -- psql -v ON_ERROR_STOP=1 -q -d extepg <<'SQL'
+SET ROLE extepg;
+SET search_path TO extepg,public;
+INSERT INTO channel_mapping(ext_id,channel_id,channel_number,source,merge)
+VALUES ('upgrade-fixture','C-1-1051-10302',2,'ci-upgrade',1);
+INSERT INTO searchtimer(name,enabled) VALUES ('Upgrade fixture (disabled)',false);
+SQL
+    stop_server
+    config_hash=$(sha256sum /etc/extepg/extepg.properties)
+    dpkg --force-confold -i "$deb"
+    test "$config_hash" = "$(sha256sum /etc/extepg/extepg.properties)"
+    test "$(dpkg-query -W -f '${Version}' extepg-server)" = "$version"
+fi
 start_server
 check_api
+test "$(schema_version)" = 17
+runuser -u postgres -- psql -At -v ON_ERROR_STOP=1 -d extepg -c     "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='extepg' AND c.relname IN ('epg_merge','epg_merge_overlaps','epg_merge_gaps','epg_merge_pending') AND c.relpersistence='u'" | grep -Fx 4
+if [[ -f "$old_deb" ]]; then
+    runuser -u postgres -- psql -At -v ON_ERROR_STOP=1 -d extepg -c \
+        "SELECT count(*) FROM extepg.channel_mapping WHERE ext_id='upgrade-fixture' AND source='ci-upgrade'" | grep -Fx 1
+    runuser -u postgres -- psql -At -v ON_ERROR_STOP=1 -d extepg -c \
+        "SELECT count(*) FROM extepg.searchtimer WHERE name='Upgrade fixture (disabled)' AND NOT enabled" | grep -Fx 1
+    echo "Real package upgrade: schema v6 -> v17, configuration and saved data retained."
+fi
+python3 - <<'PYGZIP'
+import gzip, json, urllib.request
+for path in ('getepgcache', 'getallepg'):
+    url = 'http://127.0.0.1:8080/extepg/' + path
+    req = urllib.request.Request(url, headers={'Accept-Encoding': 'gzip'})
+    with urllib.request.urlopen(req, timeout=15) as result:
+        assert result.headers.get('Content-Encoding') == 'gzip'
+        raw = gzip.decompress(result.read())
+    if path == 'getepgcache':
+        assert isinstance(json.loads(raw), dict)
+    else:
+        raw.decode('utf-8')
+print("Gzip API negotiation passed.")
+PYGZIP
 if [[ ${EXTEPG_VDR_INTEGRATION:-0} == 1 ]]; then
     bash /src/packaging/yavdr/test-vdr-integration.sh
 fi
 stop_server
 start_server
 check_api
+test "$(schema_version)" = 17
 stop_server
 dpkg -r extepg-server
 test -f /etc/extepg/extepg.properties

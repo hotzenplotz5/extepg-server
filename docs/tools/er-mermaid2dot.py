@@ -28,7 +28,7 @@ for line in block.splitlines():
 
 groups = [
   (T["groups"][0], "#e8f1fb", ["xmltv_channel", "xmltv_epg", "xmltv_epg_errors", "vdr_epg", "vdr_channels", "channel_mapping"]),
-  (T["groups"][1], "#eaf6ec", ["eplists", "eplist_files", "epg_merge", "epg_merge_overlaps", "epg_merge_gaps", "categories"]),
+  (T["groups"][1], "#eaf6ec", ["eplists", "eplist_files", "epg_merge", "epg_merge_overlaps", "epg_merge_gaps", "categories", "epg_merge_pending"]),
   (T["groups"][2], "#fdf1e3", ["vdrs", "timers", "timer_duplicate_done", "searchtimer"]),
   (T["groups"][3], "#f2f2f2", ["status", "debug_grabber_xml"]),
 ]

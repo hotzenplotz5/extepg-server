@@ -1319,7 +1319,7 @@ BEGIN
             epg.director := null;
         END IF;
 
-        epg.image := epgrecord.bild; -- TODO: Das ist nur ein Teil der URL. Nicht die komplette URL.
+        epg.image := epgrecord.bild; -- TODO_README: Das ist nur ein Teil der URL. Nicht die komplette URL.
 
         epg.audio := ROW(epgrecord.stereo::bool,
                          epgrecord.zweikanal::bool,

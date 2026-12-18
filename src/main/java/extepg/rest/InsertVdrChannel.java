@@ -24,7 +24,7 @@ public class InsertVdrChannel {
     public RestResponse<Void> allParams(String body) {
         Log.debug("insertvdrchannel");
 
-        if (db.call("insert_vdr_channel", "call insert_vdr_channel(?)", false, cs -> cs.setString(1, body))) {
+        if (db.call("insert_vdr_channel", "call insert_vdr_channel(?)", false, cs -> cs.setString(1, RestDb.withoutNul(body)))) {
             // Kanalnamen und -gruppen der GUI kommen aus vdr_channels/channel_mapping
             guiDao.invalidateLookups();
             return RestResponse.ok();

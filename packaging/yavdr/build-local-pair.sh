@@ -3,9 +3,9 @@
 # Never install packages or start VDR/PostgreSQL on the build host.
 set -euo pipefail
 server_sha=$(git -C "$(dirname "$0")" rev-parse HEAD)
-plugin_sha=737218a4f9850e0179c286b5d5a5bf0afa6a9d86
-server_version=0.1+git20261216.0a5dc2d-1~local2
-plugin_version=0.0.1+git20261216.5378d22-1~exp1
+plugin_sha=f59aa5c1533a3b829278e3b13a3e5952fba1da8f
+server_version=0.1+git20261218.9aa0950-1~local1
+plugin_version=0.0.1+git20261218.fc627e0-1~exp1
 [[ $# == 1 ]] || { echo "Usage: $0 NEW_OUTPUT_DIRECTORY" >&2; exit 2; }
 [[ $(uname -m) == x86_64 ]] || { echo "amd64 build machine required" >&2; exit 2; }
 [[ $(id -u) != 0 ]] || { echo "Run on the separate build machine as its ordinary user" >&2; exit 2; }

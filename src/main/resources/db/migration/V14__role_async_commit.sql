@@ -1,0 +1,17 @@
+-- synchronous_commit für die Rolle der Anwendung abschalten.
+--
+-- Viele kleine Transaktionen (REST-Aufrufe der VDRs, Timer, Status) lösen
+-- sonst bei jedem Commit einen eigenen WAL-Flush aus. Dabei wird dieselbe
+-- WAL-Seite oft mehrfach auf die Platte geschrieben. Mit off sammelt der
+-- WAL-Writer die Commits und schreibt sie gebündelt.
+--
+-- Risiko: Bei einem Absturz von PostgreSQL oder des Servers können die
+-- Commits der letzten Sekunde fehlen; die Datenbank bleibt konsistent.
+-- EPG, Kanäle und VDR-Status werden ohnehin erneut geliefert. Nur eine
+-- Änderung aus der Oberfläche (Timer, Suchtimer, Kanalzuordnung) könnte in
+-- genau diesem Moment verloren gehen.
+--
+-- CURRENT_USER ist der Benutzer aus DB_USER, mit dem Flyway die Migration
+-- ausführt; Superuser-Rechte sind nicht nötig. Die Einstellung gilt für neue
+-- Verbindungen, die Anwendung sollte nach der Migration neu gestartet werden.
+ALTER ROLE CURRENT_USER SET synchronous_commit = off;

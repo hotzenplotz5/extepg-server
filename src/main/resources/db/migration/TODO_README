@@ -1,0 +1,12 @@
+Die Scripte V1 bis V15 können irgendwann gelöscht werden,
+sobald alle Installation auf dem Stand von V15 sind.
+
+Die Konsolidierung der Prozeduren/Funktionen befindet sich jetzt
+in R__1_functions.sql.
+
+Tabellenänderungen müssen in V16 und später erledigt werden.
+
+Fazit:
+Der Wildwuchs mit den flyway Scripten hat hoffentlich ein Ende
+und man kann das finale Ergebnis schneller sehen - abgesehen von
+den Tabellen.

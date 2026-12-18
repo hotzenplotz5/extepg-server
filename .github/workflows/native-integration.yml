@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   native:
     runs-on: ubuntu-latest
@@ -34,7 +35,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: hotzenplotz5/vdr-plugin-extepg
-          ref: 737218a4f9850e0179c286b5d5a5bf0afa6a9d86
+          ref: f59aa5c1533a3b829278e3b13a3e5952fba1da8f
           path: plugin-ci
           persist-credentials: false
       - name: Build disposable Resolute PostgreSQL test image
@@ -46,7 +47,35 @@ jobs:
             -v "$RUNNER_TEMP/extepg-native:/native:ro" \
             -e EXTEPG_VDR_INTEGRATION=1 \
             extepg-native-test bash /src/packaging/yavdr/test-native-package.sh /native/extepg-server
-      - name: Test coexistence with packaged epgsearch and tvscraper
+      # The last tested local2 artifact is short-lived. While available, test the
+      # actual v6 production candidate rather than fabricating a Flyway history.
+      - name: Prepare optional previous package fixture
+        run: mkdir -p "$RUNNER_TEMP/extepg-upgrade"
+      - name: Retrieve previous tested local2 artifact
+        id: old-package
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: extepg-yavdr-resolute-amd64
+          path: ${{ runner.temp }}/extepg-upgrade
+          run-id: 49907123304
+          github-token: ${{ github.token }}
+      - name: Verify upgrade fixture provenance
+        if: steps.old-package.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/extepg-upgrade"
+          sha256sum -c SHA256SUMS
+          grep -Fx 'server_source=4be947257359b5ce2c1bff5357c709b73ecedf15' SOURCE-REVISIONS
+          test -f 'extepg-server_0.1+git20261216.0a5dc2d-1~local2_amd64.deb'
+      - name: Report unavailable expired upgrade fixture
+        if: steps.old-package.outcome != 'success'
+        run: |
+          rm -rf "$RUNNER_TEMP/extepg-upgrade"
+          mkdir -p "$RUNNER_TEMP/extepg-upgrade"
+          echo "::warning::Previous local2 artifact unavailable; this run tests fresh installations only."
+      - name: Test coexistence with packaged epgsearch and tvscraper (upgrade if fixture available)
         run: |
           docker build --build-arg COMPAT=1 -f packaging/yavdr/native-test.Dockerfile -t extepg-compat-test packaging/yavdr
           mkdir -p "$RUNNER_TEMP/extepg-packages"
@@ -54,6 +83,7 @@ jobs:
             -v "$GITHUB_WORKSPACE:/src:ro" \
             -v "$RUNNER_TEMP/extepg-native:/native:ro" \
             -v "$RUNNER_TEMP/extepg-packages:/package-output" \
+            -v "$RUNNER_TEMP/extepg-upgrade:/upgrade:ro" \
             -e EXTEPG_VDR_INTEGRATION=1 -e EXTEPG_COMPAT=1 \
             extepg-compat-test bash /src/packaging/yavdr/test-native-package.sh /native/extepg-server
       - name: Record corresponding project sources and package checksums
@@ -63,10 +93,15 @@ jobs:
           out="$RUNNER_TEMP/extepg-packages"
           server_sha="$(git rev-parse HEAD)"
           plugin_sha="$(git -C plugin-ci rev-parse HEAD)"
-          test "$plugin_sha" = 737218a4f9850e0179c286b5d5a5bf0afa6a9d86
+          test "$plugin_sha" = f59aa5c1533a3b829278e3b13a3e5952fba1da8f
           git archive --format=tar.gz --prefix=extepg-server/ -o "$out/extepg-server-source.tar.gz" "$server_sha"
           git -C plugin-ci archive --format=tar.gz --prefix=vdr-plugin-extepg/ -o "$out/vdr-plugin-extepg-source.tar.gz" "$plugin_sha"
           printf 'server_source=%s\nplugin_source=%s\nrun_id=%s\nrun_attempt=%s\n' "$server_sha" "$plugin_sha" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >"$out/SOURCE-REVISIONS"
+          if test -f "$RUNNER_TEMP/extepg-upgrade/extepg-server_0.1+git20261216.0a5dc2d-1~local2_amd64.deb"; then
+            printf 'upgrade_test=local2-v6-to-v17\n' >>"$out/SOURCE-REVISIONS"
+          else
+            printf 'upgrade_test=not-run-fixture-unavailable\n' >>"$out/SOURCE-REVISIONS"
+          fi
           cd "$out"
           sha256sum ./*.deb ./*-source.tar.gz SOURCE-REVISIONS >SHA256SUMS
           sha256sum -c SHA256SUMS

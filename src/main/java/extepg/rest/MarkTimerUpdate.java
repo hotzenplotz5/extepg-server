@@ -34,7 +34,7 @@ public class MarkTimerUpdate {
 
         boolean ok = db.call("mark_update_timer", "call mark_update_timer(?, ?, ?)", false, cs -> {
             cs.setString(1, vdr);
-            cs.setString(2, body);
+            cs.setString(2, RestDb.withoutNul(body));
             cs.setString(3, change);
         });
 

@@ -78,12 +78,16 @@ def merge():
     # Deterministic invocation of upstream merge procedure; not a scheduler timing test.
     sql("CALL merge('"+CH+"')")
 def collect(ids):
-    http("/collectedepg?vdr=extepg-ci",json.dumps({CH:ids}).encode(),{"Content-Type":"application/json"})
+    http("/collectedepg?vdr=extepg-ci",json.dumps({CH:ids}).encode(),{"Content-Type":"application/json","Accept-Encoding":"gzip"})
 feed(True)
 merge()
 assert sql("SELECT count(*) FROM epg_merge WHERE channel_id='"+CH+"' AND vdr_event_id=100 AND xmltv_event_id IS NOT NULL AND start_time="+str(start)+" AND season=2 AND episode=3")=="1"
-sql("CALL enhance_description('"+CH+"')")
 assert sql("SELECT count(*) FROM epg_merge WHERE channel_id='"+CH+"' AND vdr_event_id=100 AND strpos(description, 'Staffel: 2' || chr(10) || 'Folge: 3' || chr(10)) > 0")=="1"
+# A second unchanged merge must not rewrite the enriched row.
+row = " FROM epg_merge WHERE channel_id='"+CH+"' AND vdr_event_id=100"
+before_xmin = sql("SELECT xmin::text"+row)
+merge()
+assert sql("SELECT xmin::text"+row)==before_xmin, "Unchanged VDR event was rewritten"
 xid=int(sql("SELECT xmltv_event_id FROM epg_merge WHERE channel_id='"+CH+"' AND vdr_event_id IS NULL AND title='EXTEPG CI XMLTV only'"))
 assert xid>65535
 # Server VPS time computation, not broadcast running-status behavior.

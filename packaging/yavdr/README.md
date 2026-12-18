@@ -32,7 +32,7 @@ and the VDR callback inaccessible to untrusted clients.
 Install dpkg-dev, binutils and python3 in the test build environment.
 From the repository root:
 
-    packaging/yavdr/build-local-deb /absolute/path/to/native-executable 0.1+git20261216.0a5dc2d-1~local1 /tmp/extepg-local
+    packaging/yavdr/build-local-deb /absolute/path/to/native-executable 0.1+git20261218.9aa0950-1~local1 /tmp/extepg-local
 
 The output path is printed. Review dpkg-deb --info and dpkg-deb --contents
 before installation in a disposable VM. Verify executable architecture
@@ -82,7 +82,7 @@ Never automatically delete or recreate a PostgreSQL database.
 
 The helper `packaging/yavdr/build-local-pair.sh NEW_OUTPUT_DIRECTORY`
 builds the selected committed server checkout and
-plugin commit 737218a4f9850e0179c286b5d5a5bf0afa6a9d86. Run as the
+plugin commit f59aa5c1533a3b829278e3b13a3e5952fba1da8f. Run as the
 ordinary user on a separate amd64 build machine with Java 21, Git and
 working Docker access. It builds the native application using the
 same Gradle flags as CI, then builds both Debian packages in the
@@ -112,3 +112,27 @@ flag. Package version local2 supersedes local1; the plugin version and
 PostgreSQL schema are unchanged. Existing configuration and database must
 be retained on upgrade. CI tests still use hosted CPUs; physical pre-AVX
 hardware startup is separately unverified until the operator tests it.
+
+## December 18 upstream update
+
+Server upstream 9aa09501c558a71b04d23c4311ecf38a7002bdc0 and plugin
+fc627e00628dddaddffe365d04910ed20f3d1b41 introduce incremental SQL merges,
+gzip transport/cache and reduced writes. Use the paired tested packages
+0.1+git20261218.9aa0950-1~local1 and
+0.0.1+git20261218.fc627e0-1~exp1. CPU compatibility remains mandatory.
+Back up the extEPG PostgreSQL database and /etc/extepg before upgrading;
+the schema moves from v6 to v17. Do not start the old executable against
+the migrated schema as a rollback: restore the matching pre-upgrade backup
+instead. The previous tested local2 artifact is used for a real upgrade
+test while it is available. SOURCE-REVISIONS records whether it ran; a
+fresh database test alone is not proof of an upgrade.
+
+The upstream migration sets jit=off and synchronous_commit=off for the
+application database role. On abrupt failure recently committed updates
+can be lost; reconstructible UNLOGGED derived EPG tables are rebuilt.
+New connections acquire role settings, so restart the server after migration.
+The package does not change PostgreSQL global settings. For a dedicated
+extEPG cluster, review upstream OPTIMIZATION (checkpoint_timeout=30min,
+max_wal_size=2GB, wal_compression=zstd); measure and coordinate with any
+other PostgreSQL users before applying cluster-level tuning. The JVM
+-Xmx recommendation does not apply to the native service.

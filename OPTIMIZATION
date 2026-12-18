@@ -1,0 +1,22 @@
+postgresql:
+-----------
+Change or add the following values in /etc/postgresql/17/main/postgresql.conf and restart postgresql:
+checkpoint_timeout = 30min
+max_wal_size = 2GB
+wal_compression = zstd
+
+extepg-server:
+--------------
+This is only an example. The value 256m depends highly on your setup:
+- How many VDR channels exists
+- How many grabber are used and how many data are they reading
+- How many VDR are connected to the server
+
+[Service]
+ExecStart=
+ExecStart=/usr/bin/java -Xmx256m -jar /pfad/zu/extepg-server.jar
+
+It could be possible to set lower values (e.g. 192m) but it's not recommended.
+Setting higher value is always possible. If you see an OutOfMemoryError in the server log,
+then the value must be set higher. It's a good idea to start the server and VDR and wait and check regularly
+the log file.
