@@ -66,14 +66,22 @@ public class TriggerClient {
         }
     }
 
-    public void triggerPost(String name, String payload, String host, String port) {
+    /**
+     * Sendet einen Body an den VDR. Der Body muss eine feste Länge haben (Content-Length): der HTTP-Server im Plugin
+     * nimmt keine chunked übertragenen Anfragen an. Ist {@code contentEncoding} gesetzt (z. B. {@code gzip}), wird
+     * es als Content-Encoding mitgeschickt; der Body muss dann schon so kodiert sein.
+     */
+    public void triggerPost(String name, HttpRequest.BodyPublisher payload, String contentEncoding, String host, String port) {
         try {
             String url = String.format("http://%s:%s/triggerpost?name=%s", host, port, URLEncoder.encode(name, StandardCharsets.UTF_8));
-            HttpRequest request = HttpRequest.newBuilder()
+            HttpRequest.Builder builder = HttpRequest.newBuilder()
                     .uri(URI.create(url))
                     .timeout(POST_TIMEOUT)
-                    .POST(HttpRequest.BodyPublishers.ofString(payload))
-                    .build();
+                    .POST(payload);
+            if (contentEncoding != null) {
+                builder.header("Content-Encoding", contentEncoding);
+            }
+            HttpRequest request = builder.build();
 
             HttpResponse<String> response = HttpClients.send(client, request, HttpResponse.BodyHandlers.ofString(), POST_CALL_TIMEOUT);
             logStatus("triggerpost", name, host, port, response);

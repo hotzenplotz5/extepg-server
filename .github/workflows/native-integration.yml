@@ -1,0 +1,115 @@
+name: Native server integration
+on:
+  push:
+    branches: ['work/extepg-0-yavdr-packaging']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Pull Canonical Ubuntu test base from ECR
+        run: docker pull public.ecr.aws/lts/ubuntu:26.04
+      - name: Build native Quarkus server
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew build -x test --no-daemon --stacktrace -Pvaadin.productionMode -Dvaadin.productionMode=true -Dquarkus.native.enabled=true -Dquarkus.package.jar.enabled=false -Dquarkus.native.container-build=true -Dquarkus.native.container-runtime=docker -Dquarkus.native.march=compatibility 2>&1 | tee "$RUNNER_TEMP/extepg-native-build.log"
+          grep -E "target machine: (compatibility|x86-64(-v1)?)([[:space:]]|$)" "$RUNNER_TEMP/extepg-native-build.log"
+          shopt -s nullglob
+          binaries=(build/*-runner)
+          test "${#binaries[@]}" -eq 1
+          test -x "${binaries[0]}"
+          mkdir -p "$RUNNER_TEMP/extepg-native"
+          cp "${binaries[0]}" "$RUNNER_TEMP/extepg-native/extepg-server"
+      - name: Checkout verified plugin packaging revision
+        uses: actions/checkout@v4
+        with:
+          repository: hotzenplotz5/vdr-plugin-extepg
+          ref: f59aa5c1533a3b829278e3b13a3e5952fba1da8f
+          path: plugin-ci
+          persist-credentials: false
+      - name: Build disposable Resolute PostgreSQL test image
+        run: docker build -f packaging/yavdr/native-test.Dockerfile -t extepg-native-test packaging/yavdr
+      - name: Test actual native package with PostgreSQL 18
+        run: |
+          docker run --rm --network none \
+            -v "$GITHUB_WORKSPACE:/src:ro" \
+            -v "$RUNNER_TEMP/extepg-native:/native:ro" \
+            -e EXTEPG_VDR_INTEGRATION=1 \
+            extepg-native-test bash /src/packaging/yavdr/test-native-package.sh /native/extepg-server
+      # The last tested local2 artifact is short-lived. While available, test the
+      # actual v6 production candidate rather than fabricating a Flyway history.
+      - name: Prepare optional previous package fixture
+        run: mkdir -p "$RUNNER_TEMP/extepg-upgrade"
+      - name: Retrieve previous tested local2 artifact
+        id: old-package
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: extepg-yavdr-resolute-amd64
+          path: ${{ runner.temp }}/extepg-upgrade
+          run-id: 49907123304
+          github-token: ${{ github.token }}
+      - name: Verify upgrade fixture provenance
+        if: steps.old-package.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/extepg-upgrade"
+          sha256sum -c SHA256SUMS
+          grep -Fx 'server_source=4be947257359b5ce2c1bff5357c709b73ecedf15' SOURCE-REVISIONS
+          test -f 'extepg-server_0.1+git20261216.0a5dc2d-1~local2_amd64.deb'
+      - name: Report unavailable expired upgrade fixture
+        if: steps.old-package.outcome != 'success'
+        run: |
+          rm -rf "$RUNNER_TEMP/extepg-upgrade"
+          mkdir -p "$RUNNER_TEMP/extepg-upgrade"
+          echo "::warning::Previous local2 artifact unavailable; this run tests fresh installations only."
+      - name: Test coexistence with packaged epgsearch and tvscraper (upgrade if fixture available)
+        run: |
+          docker build --build-arg COMPAT=1 -f packaging/yavdr/native-test.Dockerfile -t extepg-compat-test packaging/yavdr
+          mkdir -p "$RUNNER_TEMP/extepg-packages"
+          docker run --rm --network none \
+            -v "$GITHUB_WORKSPACE:/src:ro" \
+            -v "$RUNNER_TEMP/extepg-native:/native:ro" \
+            -v "$RUNNER_TEMP/extepg-packages:/package-output" \
+            -v "$RUNNER_TEMP/extepg-upgrade:/upgrade:ro" \
+            -e EXTEPG_VDR_INTEGRATION=1 -e EXTEPG_COMPAT=1 \
+            extepg-compat-test bash /src/packaging/yavdr/test-native-package.sh /native/extepg-server
+      - name: Record corresponding project sources and package checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/extepg-packages"
+          server_sha="$(git rev-parse HEAD)"
+          plugin_sha="$(git -C plugin-ci rev-parse HEAD)"
+          test "$plugin_sha" = f59aa5c1533a3b829278e3b13a3e5952fba1da8f
+          git archive --format=tar.gz --prefix=extepg-server/ -o "$out/extepg-server-source.tar.gz" "$server_sha"
+          git -C plugin-ci archive --format=tar.gz --prefix=vdr-plugin-extepg/ -o "$out/vdr-plugin-extepg-source.tar.gz" "$plugin_sha"
+          printf 'server_source=%s\nplugin_source=%s\nrun_id=%s\nrun_attempt=%s\n' "$server_sha" "$plugin_sha" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >"$out/SOURCE-REVISIONS"
+          if test -f "$RUNNER_TEMP/extepg-upgrade/extepg-server_0.1+git20261216.0a5dc2d-1~local2_amd64.deb"; then
+            printf 'upgrade_test=local2-v6-to-v17\n' >>"$out/SOURCE-REVISIONS"
+          else
+            printf 'upgrade_test=not-run-fixture-unavailable\n' >>"$out/SOURCE-REVISIONS"
+          fi
+          cd "$out"
+          sha256sum ./*.deb ./*-source.tar.gz SOURCE-REVISIONS >SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Retain tested yaVDR package pair and project sources
+        uses: actions/upload-artifact@v4
+        with:
+          name: extepg-yavdr-resolute-amd64
+          path: ${{ runner.temp }}/extepg-packages/
+          if-no-files-found: error
+          retention-days: 3
+      # Expiring test artifact only; no release or PPA upload.

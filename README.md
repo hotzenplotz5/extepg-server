@@ -86,6 +86,7 @@ This file contains the configuration for the PostgreSQL database and the interna
 | `grabber.web.magentatv.de.waittime` | wait time in hours, default 24, at least 6 |
 | `grabber.sample1` | enabled or disabled |
 | `grabber.sample1.waittime` | wait time in hours, default 24, at least 6 |
+| `grabber.debug` | `enabled`: store the last input of the internal grabbers in `debug_grabber_xml` (debugging), default disabled |
 | `eplist.waittime` | check interval for eplists.de in days, default 7, at least 3 |
 
 Sample configuration:
@@ -99,6 +100,7 @@ grabber.web.magentatv.de=disabled
 grabber.web.magentatv.de.waittime=24
 grabber.sample1=disabled
 grabber.sample1.waittime=24
+grabber.debug=disabled
 eplist.waittime=7
 ```
 

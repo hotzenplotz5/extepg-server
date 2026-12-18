@@ -2,11 +2,26 @@
 
 *English version: [tables_en.md](tables_en.md)*
 
-Diese Übersicht beschreibt alle Tabellen der Datenbank. Die Definitionen stehen in den Flyway-Migrationen unter `src/main/resources/db/migration`:
+Diese Übersicht beschreibt alle Tabellen der Datenbank. Die Definitionen stehen in den Flyway-Migrationen unter `src/main/resources/db/migration`.
+
+Eine neue, leere Datenbank wird mit `B15__baseline.sql` angelegt: Sie enthält das vollständige Schema auf dem Stand von V15 (Typen, Tabellen, Indizes, Rechte). Danach folgen die V-Skripte ab V16. Alle Funktionen, Prozeduren und Trigger stehen in `R__1_functions.sql`. Flyway führt dieses Skript nach den V-Skripten aus und erneut, sobald sich sein Inhalt ändert; Funktionen werden deshalb direkt dort geändert. Änderungen an Tabellen gehören in neue V-Skripte.
+
+Bestehende Installationen wurden mit den einzelnen Migrationen aufgebaut und werden weiter mit ihnen aktualisiert:
+
 
 - `V1__create_table.sql`: Basistabellen und zusammengesetzte Typen
 - `V2__searchtimer_tables.sql`: Such-Timer
 - `V5__helper_functions.sql`: Hilfstabellen für Überschneidungen und Lücken
+- `V8__reduce_writes.sql`: Vormerkliste für das Zusammenführen
+- `V9__merge_single_write.sql`: `epg_merge` und Hilfstabellen als `UNLOGGED`
+- `V10__xml_import_writes.sql`: XMLTV-Import und interne Grabber schreiben nur noch Änderungen
+- `V11__avoid_conflict_locks.sql`: VDR-EPG, Kanäle, VDRs, Timer und Episoden ohne Schreibvorgänge bei unveränderten Daten
+- `V12__merge_performance.sql`: Laufzeit von `merge` (Zeilenschätzung, kein JIT)
+- `V13__role_jit_off.sql`: JIT für die Rolle der Anwendung abschalten
+- `V14__role_async_commit.sql`: `synchronous_commit` für die Rolle der Anwendung abschalten
+- `V15__reapply_v9_to_v12.sql`: V9 bis V12 erneut anwenden (Server, auf denen ein früher Stand von V9 lief)
+- `V16__stop_time_indexes.sql`: Indizes auf `stop_time` in `epg_merge`, `xmltv_epg` und `vdr_epg`, damit das Aufräumen abgelaufener Sendungen nicht jedes Mal die ganzen Tabellen liest
+- `V17__change_counters.sql`: Änderungszähler (`epg_merge_change_seq`, `searchtimer_input_change_seq`, UNLOGGED). Trigger in `R__1_functions.sql` erhöhen sie bei Änderungen an `epg_merge`, an Kanälen in `channel_mapping` bzw. an `searchtimer`, `timers` und `timer_duplicate_done`; der EPG-Zyklus überspringt Fingerprint, `fill_categories` und Suchtimer, solange sie sich nicht ändern
 
 Die Tabellen liegen im Schema aus `DB_SCHEMA` und haben kein Präfix. Zeitangaben vom Typ `bigint` (`start_time`, `stop_time`, `last_seen` usw.) sind Unix-Zeitstempel in Sekunden.
 
@@ -28,12 +43,13 @@ Das ER-Diagramm mit allen Spalten und Fremdschlüsseln steht in [database-er-dia
 | `epg_merge_overlaps` | sich überschneidende Sendungen | `epg_merge_find_overlap()` |
 | `epg_merge_gaps` | Lücken zwischen Sendungen | `epg_merge_find_gaps()` |
 | `categories` | bekannte EPG-Kategorien | beim Zusammenführen |
+| `epg_merge_pending` | Kanäle, die neu zusammengeführt werden müssen | Trigger auf `vdr_epg`, `xmltv_epg`, `channel_mapping`, `eplists` |
 | `vdrs` | registrierte VDRs | REST `hello`, `updatemargins` |
 | `timers` | Timer aller VDRs | REST `timerupdate`, GUI, Such-Timer |
 | `timer_duplicate_done` | Sendungen, für die ein Such-Timer schon einen Timer angelegt hat | Such-Timer, GUI, REST `deletetimerduplicates` |
 | `searchtimer` | Such-Timer | GUI, REST `updatesearchtimer` |
 | `status` | Schlüssel-Wert-Speicher für den Anwendungszustand | verschiedene Jobs |
-| `debug_grabber_xml` | letzte Eingabe der internen Grabber zur Fehlersuche | `insert_epg_internalgrabber1/2` |
+| `debug_grabber_xml` | letzte Eingabe der internen Grabber zur Fehlersuche | Job `Grabber`, nur mit `grabber.debug = enabled` |
 
 ## EPG-Quellen
 
@@ -49,7 +65,7 @@ Kanäle aus XMLTV-Quellen, eine Zeile je Kanal und Quelle. Eindeutig über `(ext
 | `display_name`, `icon`, `url` | Angaben aus der XMLTV-Datei |
 | `grabber` | Art des Grabbers: `external` (Standard), `internal1`, `internal2` oder `unknown` |
 | `configured` | Nur für Kanäle mit `true` werden Sendungen übernommen |
-| `status` | Stand beim letzten Import: `0` = nicht mehr in der Datei, `1` = neu, `2` = aktualisiert |
+| `status` | nicht mehr gepflegt, beim Einfügen `1` (bis V9: Stand beim letzten Import) |
 
 ### xmltv_epg
 
@@ -71,7 +87,9 @@ Die IDs beginnen bei `0x10000`. Damit sind sie immer größer als die 16-Bit-Eve
 | `episode_num` | Episodennummer im Format der Quelle |
 | `rating`, `star_rating`, `review` | Altersfreigaben, Bewertungen und Kritiken als Typ-Arrays |
 | `icon`, `url`, `image` | Bilder und Links |
-| `status` | Stand beim letzten Import, `0` = nicht mehr in der Datei |
+| `status` | nicht mehr gepflegt, beim Einfügen `1` (bis V9: Stand beim letzten Import) |
+
+Ein Import schreibt nur Sendungen, die neu sind oder sich geändert haben, und löscht danach die nicht mehr gelieferten. Eine Sendung, deren Startzeit sich um höchstens 120 Sekunden verschiebt, behält ihre ID.
 
 ### xmltv_epg_errors
 
@@ -114,7 +132,7 @@ Ordnet Kanäle externer Quellen einem VDR-Kanal zu. Das Format der Konfiguration
 | `source` | Quelle, z. B. `vdr`, `xmltv` oder `web.magentatv.de` |
 | `merge` | Reihenfolge der Quellen beim Zusammenführen, `1` = erste Quelle. `0` beim VDR-Kanal |
 | `channel_number`, `channel_group`, `channel_name`, `format` | Kanaldaten |
-| `last_merge` | Zeitpunkt der letzten Zusammenführung |
+| `last_merge` | nicht mehr gepflegt (bis V8: Zeitpunkt der letzten Zusammenführung) |
 | `status` | Stand beim letzten Einlesen von `channelmap.conf`: `0` = entfällt, `1` = neu, `2` = vorhanden. `3` = über die GUI geändert (`update_channel_mapping`) |
 
 ### eplists
@@ -144,6 +162,10 @@ Zuletzt importierter Stand je Seriendatei von eplists.de. Der Job `Episodes` üb
 
 Ergebnis der Zusammenführung von VDR- und XMLTV-EPG. Aus dieser Tabelle erhalten die VDRs ihr EPG (`collectedepg`, `getepgcache`). Eindeutig über `(channel_id, start_time)`.
 
+`merge(channel_id)` berechnet die Zeilen eines Kanals neu, fertig mit eplists-Abgleich, weiteren XMLTV-Events, erweiterter Beschreibung (`description_change`) und FSK, und schreibt nur die Unterschiede: weggefallene Zeilen werden gelöscht, geänderte geändert, neue eingefügt. Unveränderte Zeilen bleiben unangetastet.
+
+Die Tabelle ist `UNLOGGED` (kein WAL), weil sich ihr Inhalt jederzeit aus den Quellen neu berechnen lässt. Nach einem Absturz von PostgreSQL ist sie leer; der nächste Lauf führt dann alle Kanäle neu zusammen. Dasselbe gilt für `epg_merge_overlaps`, `epg_merge_gaps` und `epg_merge_pending`.
+
 | Spalte | Bedeutung |
 |---|---|
 | `channel_id`, `channel_group` | VDR-Kanal und Kanalgruppe |
@@ -156,7 +178,7 @@ Ergebnis der Zusammenführung von VDR- und XMLTV-EPG. Aus dieser Tabelle erhalte
 | `parental_rating`, `category` | Altersfreigabe und Kategorien |
 | `status` | Bearbeitungsstand beim Zusammenführen |
 | `difference` | vorgesehen für die Abweichung zwischen den Quellen, wird derzeit nicht gesetzt |
-| `enhanced` | `enhance_description` hat die Beschreibung schon erweitert (verhindert mehrfaches Anhängen) |
+| `enhanced` | die Beschreibung wurde mit `description_change` erweitert (Zeilen mit XMLTV-Event) |
 
 Auf `vdr_epg` und `xmltv_epg` gibt es bewusst keine Fremdschlüssel, weil ein Eintrag auch ohne VDR-Event existieren kann.
 
@@ -171,6 +193,17 @@ Hilfstabelle, gefüllt von `epg_merge_find_gaps()`. Listet Lücken zwischen aufe
 ### categories
 
 Alle bekannten EPG-Kategorien (`category`, eindeutig). Wird beim Zusammenführen ergänzt und dient der Auswahl in den Such-Timer-Filtern.
+
+### epg_merge_pending
+
+Kanäle (`channel_id`, eindeutig), deren EPG neu zusammengeführt werden muss. Der Job `merge` läuft alle drei Minuten, führt aber nur diese Kanäle zusammen und leert die Liste dabei (`take_epg_merge_pending()`). Eingetragen werden Kanäle von Triggern, und zwar nur bei inhaltlichen Änderungen:
+
+- `vdr_epg`: neue, gelöschte oder geänderte Sendungen (Zeiten, Titel, Texte, FSK, Aux; eine neue `version` allein zählt nicht)
+- `xmltv_epg`: neue, gelöschte oder geänderte Sendungen der zugeordneten Quellen (`status` und `channel_id` zählen nicht)
+- `channel_mapping`: Änderungen an `ext_id`, `channel_id`, `source`, `merge` oder `channel_group`
+- `eplists`: Kanäle, in deren EPG ein betroffener Titel vorkommt
+
+Das Löschen abgelaufener Sendungen (`delete_outdated_epg`) trägt nichts ein, `epg_merge` wird dabei direkt bereinigt. Beim Start der Anwendung werden alle Kanäle eingetragen (`epg_merge_mark_all()`), weil sich z.B. `description_change` geändert haben kann.
 
 ## VDRs und Timer
 
@@ -257,7 +290,7 @@ Schlüssel-Wert-Speicher für den Anwendungszustand. Eindeutig über `key`. Verw
 
 ### debug_grabber_xml
 
-Letzte Eingabe der internen Grabber zur Fehlersuche, eine Zeile je Grabber. Bei jedem Lauf wird die vorherige ersetzt.
+Letzte Eingabe der internen Grabber zur Fehlersuche, eine Zeile je Grabber. Wird nur mit `grabber.debug = enabled` in `/etc/extepg/extepg.properties` geschrieben; dann ersetzt jeder Abruf eines Kanals die vorherige Zeile. Ohne den Schalter wird die Tabelle beim Start geleert.
 
 | Spalte | Bedeutung |
 |---|---|

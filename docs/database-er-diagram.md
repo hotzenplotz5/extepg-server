@@ -2,7 +2,7 @@
 
 *English version: [database-er-diagram_en.md](database-er-diagram_en.md)*
 
-Das Diagramm bildet die Tabellen aus den Flyway-Migrationen unter `src/main/resources/db/migration` ab:
+Das Diagramm bildet die Tabellen aus den Flyway-Migrationen unter `src/main/resources/db/migration` ab. Neue Datenbanken entstehen aus `B15__baseline.sql`, das alle Tabellen zusammenfasst; ursprünglich angelegt wurden sie in:
 
 - `V1__create_table.sql`: Basistabellen
 - `V2__searchtimer_tables.sql`: Such-Timer
@@ -204,6 +204,9 @@ erDiagram
     categories {
         int id PK
         text category UK
+    }
+    epg_merge_pending {
+        text channel_id PK
     }
 
     status {
