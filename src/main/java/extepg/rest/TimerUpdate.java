@@ -25,7 +25,7 @@ public class TimerUpdate {
         Log.tracef("timerupdate: %s", body);
 
         boolean ok = db.call("update_timer", "call update_timer(?)", false, cs -> {
-            cs.setString(1, body);
+            cs.setString(1, RestDb.withoutNul(body));
         });
 
         if (ok) {

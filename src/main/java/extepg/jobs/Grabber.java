@@ -61,6 +61,9 @@ public class Grabber {
     @ConfigProperty(name = "grabber.sample1.waittime")
     String grabber2WaitTime;
 
+    @ConfigProperty(name = "grabber.debug", defaultValue = "false")
+    boolean grabberDebug;
+
     public Grabber() {
     }
 
@@ -69,6 +72,10 @@ public class Grabber {
     }
 
     void startup(@Observes @Priority(10) StartupEvent event) {
+        if (!grabberDebug) {
+            deleteDebugInput();
+        }
+
         if (!Boolean.parseBoolean(grabber1Enabled)) {
             // cleanup database
             Log.info("Grabber web.magentatv.de disabled. Cleanup channels and EPG.");
@@ -240,6 +247,10 @@ public class Grabber {
             try (Connection con = dataSource.getConnection();
                  CallableStatement cs = con.prepareCall("call " + insertProc + "(?, ?::jsonb)")) {
 
+                if (grabberDebug) {
+                    saveDebugInput(con, "internal" + number, epgJson);
+                }
+
                 cs.setString(1, pair.getLeft());
                 cs.setString(2, epgJson);
                 cs.executeUpdate();
@@ -289,6 +300,29 @@ public class Grabber {
         }
 
         return grabList;
+    }
+
+    // letzte Eingabe eines internen Grabbers zur Fehlersuche, nur mit grabber.debug = enabled
+    private void saveDebugInput(Connection con, String debugName, String input) {
+        try (PreparedStatement del = con.prepareStatement("delete from debug_grabber_xml where grabber = ?");
+             PreparedStatement ins = con.prepareStatement("insert into debug_grabber_xml (grabber, value) values (?, ?)")) {
+            del.setString(1, debugName);
+            del.executeUpdate();
+            ins.setString(1, debugName);
+            ins.setString(2, input);
+            ins.executeUpdate();
+        } catch (Exception e) {
+            ShutdownState.logError("Error saving debug input of " + debugName, e);
+        }
+    }
+
+    private void deleteDebugInput() {
+        try (Connection con = dataSource.getConnection();
+             PreparedStatement ps = con.prepareStatement("delete from debug_grabber_xml")) {
+            ps.executeUpdate();
+        } catch (Exception e) {
+            ShutdownState.logError("Error executing SQL statement", e);
+        }
     }
 
     private void cleanupGrabber(String name, String debugName) {

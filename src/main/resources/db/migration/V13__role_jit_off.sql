@@ -1,0 +1,15 @@
+-- JIT für die Rolle der Anwendung abschalten.
+--
+-- Keine Abfrage von extepg profitiert vom JIT-Compiler von PostgreSQL. Bei
+-- großen Statements kostet das Kompilieren dagegen bei jedem Aufruf deutlich
+-- mehr Zeit, als die Ausführung selbst braucht (merge: ~1,2 s pro Kanal,
+-- siehe V12).
+--
+-- CURRENT_USER ist der Benutzer aus DB_USER, mit dem Flyway die Migration
+-- ausführt. Ein normaler Benutzer darf diese Einstellung für sich selbst
+-- setzen; Superuser-Rechte sind nicht nötig.
+--
+-- Die Einstellung gilt erst für neue Verbindungen. Nach der Migration sollte
+-- die Anwendung deshalb einmal neu gestartet werden. Für merge greift
+-- unabhängig davon schon die Einstellung an der Prozedur aus V12.
+ALTER ROLE CURRENT_USER SET jit = off;

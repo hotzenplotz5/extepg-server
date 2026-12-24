@@ -30,7 +30,7 @@ public class InsertVdrEpg {
         // Sperre warten die Anfragen während Merge, Suchtimern usw. und die EPG-Queue im Plugin läuft über
         boolean ok = db.call("insert_vdr_epg " + channelId, "call insert_vdr_epg(?,?)", false, cs -> {
             cs.setString(1, channelId);
-            cs.setString(2, body);
+            cs.setString(2, RestDb.withoutNul(body));
         });
 
         if (ok) {

@@ -2,7 +2,7 @@
 
 *Deutsche Fassung: [database-er-diagram.md](database-er-diagram.md)*
 
-The diagram shows the tables from the Flyway migrations under `src/main/resources/db/migration`:
+The diagram shows the tables from the Flyway migrations under `src/main/resources/db/migration`. New databases are created from `B15__baseline.sql`, which combines all tables; they were originally created in:
 
 - `V1__create_table.sql`: base tables
 - `V2__searchtimer_tables.sql`: search timers
@@ -204,6 +204,9 @@ erDiagram
     categories {
         int id PK
         text category UK
+    }
+    epg_merge_pending {
+        text channel_id PK
     }
 
     status {

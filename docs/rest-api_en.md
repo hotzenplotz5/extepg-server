@@ -205,12 +205,13 @@ Responses:
 
 The VDR reports all event IDs it currently knows. The plugin sends this list about every 2 minutes. The server looks up the VDR's host and port in `vdrs`, then answers `200` and continues in its own virtual thread:
 
-1. `classify_event_ids(input)` compares the reported IDs with `epg_merge` and builds four lists. Values that are not integers in the `int` range, and channels whose value is not an array, are ignored:
+1. `classify_event_ids_rows(input)` compares the reported IDs with `epg_merge` and builds four lists, as one row per list and channel. The server queries each list separately, without sorting the whole result and with `work_mem = 64MB` for this transaction, so that no temporary files are written (`classify_event_ids` returns the same lists as one JSON object each). Values that are not integers in the `int` range, and channels whose value is not an array, are ignored:
    - `epg_new_xmltv` (list 1): XMLTV events the VDR does not have yet. Programmes that have already ended are not sent.
    - `epg_unknown_xmltv` (list 2): IDs above `0xFFFF` that no longer exist on the server.
    - `epg_xmltv_vdr` (list 3): XMLTV IDs for which a VDR event now exists.
    - `epg_new_vdr` (list 4): VDR events that have not ended yet and that the VDR is missing. This list is normally empty.
-2. The result goes to the VDR with `POST /triggerpost?name=epgupdate`. The database connection has already been released at that point. If all four lists are empty, nothing is sent.
+2. From these rows the server builds the JSON `{"epg_new_xmltv": {...}, "epg_unknown_xmltv": {...}, "epg_xmltv_vdr": {...}, "epg_new_vdr": {...}}` and keeps it in memory only gzip-compressed; after a VDR restart it is often several tens of MB.
+3. The result goes to the VDR with `POST /triggerpost?name=epgupdate`, with a `Content-Length` (the HTTP server in the plugin does not accept requests with `chunked` transfer encoding). If the VDR sent its report with `Accept-Encoding: gzip` (newer plugins), it is sent compressed with `Content-Encoding: gzip`, otherwise it is decompressed while sending. The database connection has already been released at that point. If all four lists are empty, nothing is sent. Only one response is built and sent at a time; reports from other VDRs wait until it is done.
 
 Query parameters:
 
@@ -268,6 +269,8 @@ Returns title, short text and description of all entries in `epg_merge` that hav
 
 Response: `200` with a JSON object. The key is `<channel_id>.<event_id>`. The event ID is the VDR event ID, or the XMLTV event ID if there is none.
 
+The server keeps the data in memory only gzip-compressed and decompresses it while sending. Clients that send `Accept-Encoding: gzip` get it compressed directly (`Content-Encoding: gzip`).
+
 ```json
 {
   "S19.2E-1-1019-10301.12345": {
@@ -284,7 +287,9 @@ The result is cached in memory and only recalculated if `epg_merge` has changed 
 
 ### GET /extepg/getallepg
 
-Returns the complete EPG of all channels in `channel_mapping` in the text format of VDR's `epg.data`, with `C <channel> … c` per channel. It is built by `get_all_epg_data()`.
+Returns the complete EPG of all channels in `channel_mapping` in the text format of VDR's `epg.data`, with `C <channel> … c` per channel. The server reads it channel by channel via `get_epg_data_channelid()` (same result as `get_all_epg_data()`, but without building the whole text at once).
+
+The server keeps the EPG in memory only gzip-compressed and decompresses it while sending. Clients that send `Accept-Encoding: gzip` (e.g. `curl --compressed`) get it compressed directly (`Content-Encoding: gzip`). If the endpoint is not called for 30 minutes, the server releases the cache.
 
 The result is cached in `extepg.common.AllEpgCache`. Without `renew=true`, the endpoint returns the stored result as long as `epg_merge` has not changed since. Otherwise it is recalculated. A result calculated while an EPG cycle is running is returned, but not stored. The cache is not precalculated (the plugin does not call this endpoint); it is calculated on the first call after a change. Parallel calls wait for a running calculation and use its result.
 

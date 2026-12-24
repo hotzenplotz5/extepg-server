@@ -1,0 +1,50 @@
+name: Local package mechanics validation
+on:
+  push:
+    branches: ['work/extepg-0-yavdr-packaging']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    container: public.ecr.aws/lts/ubuntu:26.04
+    timeout-minutes: 10
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install packaging tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential dpkg-dev binutils python3 systemd
+      - name: Validate packaging with a synthetic ELF (not the server)
+        shell: bash
+        run: |
+          set -euxo pipefail
+          bash -n packaging/yavdr/build-local-deb
+          useradd --create-home --shell /bin/bash pkgbuild
+          cp -a . /home/pkgbuild/source
+          chown -R pkgbuild:pkgbuild /home/pkgbuild
+          runuser -u pkgbuild -- bash -c '
+            cd /home/pkgbuild
+            printf "#include <stdio.h>\nint main(void){puts(\"fixture only\");return 0;}\n" >fixture.c
+            cc -o fixture fixture.c
+            source/packaging/yavdr/build-local-deb "$PWD/fixture" 0.1~fixture1 "$PWD/output"
+          '
+          deb=/home/pkgbuild/output/extepg-server_0.1~fixture1_amd64.deb
+          dpkg-deb --info "$deb"
+          dpkg-deb --contents "$deb"
+          dpkg-deb -e "$deb" /tmp/control
+          dpkg-deb -x "$deb" /tmp/package
+          for script in postinst prerm postrm; do sh -n "/tmp/control/$script"; done
+          grep -Fx /etc/extepg/extepg.properties /tmp/control/conffiles
+          grep -Fx 'DB_PASS=' /tmp/package/etc/extepg/extepg.properties
+          grep -Fx 'grabber.web.magentatv.de=disabled' /tmp/package/etc/extepg/extepg.properties
+          grep -Fx 'grabber.sample1=disabled' /tmp/package/etc/extepg/extepg.properties
+          grep -Fx 'Environment=QUARKUS_HTTP_HOST=127.0.0.1' /tmp/package/usr/lib/systemd/system/extepg-server.service
+          grep -Fx 'User=extepg' /tmp/package/usr/lib/systemd/system/extepg-server.service
+          test "$(stat -c %a /tmp/package/etc/extepg/extepg.properties)" = 640
+          dpkg-deb -f "$deb" Depends | grep -F libc6
+          ! grep -ER 'systemctl (enable|start|restart)|DROP DATABASE' /tmp/control
+          # Never publish this fixture or run an actual upstream server in this job.

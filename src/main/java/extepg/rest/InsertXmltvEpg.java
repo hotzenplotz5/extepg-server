@@ -25,7 +25,7 @@ public class InsertXmltvEpg {
 
         return db.callForResponse("insert_xml (source: " + src + ")", "call insert_xml(?, ?)", true, cs -> {
             cs.setString(1, src);
-            cs.setString(2, body);
+            cs.setString(2, RestDb.withoutNul(body));
         });
     }
 }

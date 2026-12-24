@@ -205,12 +205,13 @@ Antworten:
 
 Der VDR meldet alle Event-IDs, die er aktuell kennt. Das Plugin sendet diese Liste etwa alle 2 Minuten. Der Server sucht Host und Port des VDR in `vdrs`, antwortet dann mit `200` und rechnet in einem eigenen virtuellen Thread weiter:
 
-1. `classify_event_ids(input)` vergleicht die gemeldeten IDs mit `epg_merge` und bildet vier Listen. Werte, die keine ganze Zahl im `int`-Bereich sind, und Kanäle, deren Wert kein Array ist, werden ignoriert:
+1. `classify_event_ids_rows(input)` vergleicht die gemeldeten IDs mit `epg_merge` und bildet vier Listen, als eine Zeile je Liste und Kanal. Der Server fragt jede Liste einzeln ab, ohne Sortierung über das ganze Ergebnis und mit `work_mem = 64MB` für diese Transaktion, damit keine Temp-Dateien entstehen (`classify_event_ids` liefert dieselben Listen als je ein JSON-Objekt). Werte, die keine ganze Zahl im `int`-Bereich sind, und Kanäle, deren Wert kein Array ist, werden ignoriert:
    - `epg_new_xmltv` (Liste 1): XMLTV-Events, die dem VDR noch fehlen. Bereits beendete Sendungen werden nicht nachgeliefert.
    - `epg_unknown_xmltv` (Liste 2): IDs über `0xFFFF`, die es auf dem Server nicht mehr gibt.
    - `epg_xmltv_vdr` (Liste 3): XMLTV-IDs, zu denen es inzwischen ein VDR-Event gibt.
    - `epg_new_vdr` (Liste 4): noch nicht beendete VDR-Events, die dem VDR fehlen. Diese Liste ist normalerweise leer.
-2. Das Ergebnis geht per `POST /triggerpost?name=epgupdate` an den VDR. Die Datenbankverbindung ist dabei schon wieder freigegeben. Sind alle vier Listen leer, wird nichts gesendet.
+2. Der Server setzt aus den Zeilen das JSON `{"epg_new_xmltv": {...}, "epg_unknown_xmltv": {...}, "epg_xmltv_vdr": {...}, "epg_new_vdr": {...}}` zusammen und hält es nur gzip-komprimiert im Speicher; nach einem Neustart des VDR ist es oft mehrere zehn MB groß.
+3. Das Ergebnis geht per `POST /triggerpost?name=epgupdate` an den VDR, mit `Content-Length` (der HTTP-Server im Plugin nimmt keine `chunked` übertragenen Anfragen an). Hat der VDR seine Meldung mit `Accept-Encoding: gzip` geschickt (neuere Plugins), geht es komprimiert mit `Content-Encoding: gzip`, sonst wird es beim Senden entpackt. Die Datenbankverbindung ist dabei schon wieder freigegeben. Sind alle vier Listen leer, wird nichts gesendet. Es wird immer nur eine Antwort gleichzeitig aufgebaut und gesendet; Meldungen weiterer VDRs warten so lange.
 
 Query-Parameter:
 
@@ -268,6 +269,8 @@ Liefert Titel, Kurztext und Beschreibung aller Einträge in `epg_merge`, die ein
 
 Antwort: `200` mit einem JSON-Objekt. Der Schlüssel ist `<channel_id>.<event_id>`. Als Event-ID wird die VDR-Event-ID verwendet, fehlt sie, die XMLTV-Event-ID.
 
+Der Server hält die Daten nur gzip-komprimiert im Speicher und entpackt sie beim Senden. Clients, die `Accept-Encoding: gzip` schicken, bekommen sie direkt komprimiert (`Content-Encoding: gzip`).
+
 ```json
 {
   "S19.2E-1-1019-10301.12345": {
@@ -284,7 +287,9 @@ Das Ergebnis wird im Speicher zwischengespeichert und nur neu berechnet, wenn si
 
 ### GET /extepg/getallepg
 
-Liefert das gesamte EPG aller Kanäle aus `channel_mapping` im Textformat von VDRs `epg.data`, mit `C <channel> … c` je Kanal. Erzeugt wird es von `get_all_epg_data()`.
+Liefert das gesamte EPG aller Kanäle aus `channel_mapping` im Textformat von VDRs `epg.data`, mit `C <channel> … c` je Kanal. Der Server liest es kanalweise über `get_epg_data_channelid()` (gleiches Ergebnis wie `get_all_epg_data()`, aber ohne den ganzen Text auf einmal).
+
+Der Server hält das EPG nur gzip-komprimiert im Speicher und entpackt es beim Senden. Clients, die `Accept-Encoding: gzip` schicken (z. B. `curl --compressed`), bekommen es direkt komprimiert (`Content-Encoding: gzip`). Wird der Endpunkt 30 Minuten lang nicht aufgerufen, gibt der Server den Zwischenspeicher frei.
 
 Das Ergebnis wird in `extepg.common.AllEpgCache` zwischengespeichert. Ohne `renew=true` liefert der Endpunkt den gespeicherten Stand, solange sich `epg_merge` seitdem nicht geändert hat. Sonst wird neu berechnet. Ein Ergebnis, das während eines laufenden EPG-Zyklus berechnet wurde, wird ausgeliefert, aber nicht gespeichert. Der Zwischenspeicher wird nicht vorab berechnet (das Plugin ruft den Endpunkt nicht auf), sondern beim ersten Aufruf nach einer Änderung. Parallele Aufrufe warten auf eine laufende Berechnung und nutzen deren Ergebnis.
 

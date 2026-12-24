@@ -11,7 +11,8 @@ The server collects EPG from several sources, merges it and passes it on to the 
 
 1. **EPG of the VDRs:** The plugin `vdr-plugin-extepg` reports the EPG the VDR receives itself.
 2. **External sources:** XMLTV files from external grabbers and the two internal grabbers.
-3. **Merging:** About every three minutes the server merges the sources per VDR channel. Which source belongs to which
+3. **Merging:** About every three minutes the server merges the sources per VDR channel, but only for
+   channels whose EPG or mapping has changed since. Which source belongs to which
    channel is set by the [channel mapping](#channel-mapping). Season and episode are added from the episode lists of
    eplists.de.
 4. **Search timers:** Right after that the [search timers](#search-timers) run and create timers for matching

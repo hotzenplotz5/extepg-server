@@ -11,7 +11,8 @@ Der Server sammelt EPG aus mehreren Quellen, führt es zusammen und gibt es an d
 
 1. **EPG der VDRs:** Das Plugin `vdr-plugin-extepg` meldet das EPG, das der VDR selbst empfängt.
 2. **Externe Quellen:** XMLTV-Dateien externer Grabber und die beiden internen Grabber.
-3. **Zusammenführen:** Etwa alle drei Minuten führt der Server die Quellen je VDR-Kanal zusammen. Welche Quelle zu
+3. **Zusammenführen:** Etwa alle drei Minuten führt der Server die Quellen je VDR-Kanal zusammen, und zwar
+   nur für Kanäle, deren EPG oder Zuordnung sich seitdem geändert hat. Welche Quelle zu
    welchem Kanal gehört, legt die [Kanalzuordnung](#kanalzuordnung) fest. Staffel und Folge werden mit den
    Episodenlisten von eplists.de ergänzt.
 4. **Suchtimer:** Direkt danach laufen die [Suchtimer](#suchtimer) und legen für passende Sendungen Timer an.

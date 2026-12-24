@@ -118,6 +118,12 @@ public class ExtEpgConfigSourceFactory implements ConfigSourceFactory {
             result.put("grabber.sample1", String.valueOf("enabled".equalsIgnoreCase(props.getProperty("grabber.sample1").trim())));
         }
 
+        if (props.getProperty("grabber.debug") == null) {
+            result.put("grabber.debug", "false");
+        } else {
+            result.put("grabber.debug", String.valueOf("enabled".equalsIgnoreCase(props.getProperty("grabber.debug").trim())));
+        }
+
         result.put("eplist.waittime", String.valueOf(readWaitTime(props, "eplist.waittime", 7, 3)));
 
         result.put("grabber.web.magentatv.de.waittime", String.valueOf(readWaitTime(props, "grabber.web.magentatv.de.waittime", 24, 6)));

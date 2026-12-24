@@ -14,13 +14,23 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.regex.Pattern;
 
 @ApplicationScoped
 public class RestDb {
 
+    private static final Pattern JSON_NUL = Pattern.compile("(?<!\\\\)((?:\\\\\\\\)*)\\\\u0000");
+
     @SuppressWarnings("CdiInjectionPointsInspection")
     @Inject
     AgroalDataSource dataSource;
+
+    public static String withoutNul(String text) {
+        if (text == null || (text.indexOf('\0') < 0 && !text.contains("\\u0000"))) {
+            return text;
+        }
+        return JSON_NUL.matcher(text.replace("\0", "")).replaceAll("$1");
+    }
 
     public boolean call(String name, String sql, boolean locked, Binder binder) {
         if (locked) {
